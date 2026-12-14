@@ -99,6 +99,8 @@ fun MyProfileScreen(
   activeDonor: DonorProfile?,
   newlyRegisteredDonor: DonorProfile?,
   isSubmitting: Boolean,
+  profileError: String? = null,
+  onClearProfileError: () -> Unit = {},
   onDismissNewBanner: () -> Unit,
   onRegisterDonor: (
     name: String,
@@ -127,6 +129,8 @@ fun MyProfileScreen(
     if (activeDonor == null) {
       CreateDonorProfileScreen(
         isSubmitting = isSubmitting,
+        profileError = profileError,
+        onClearProfileError = onClearProfileError,
         onRegisterDonor = onRegisterDonor,
         onSignOut = onSignOut,
       )
@@ -134,6 +138,8 @@ fun MyProfileScreen(
       LoggedInDonorDashboard(
         donor = activeDonor,
         isSubmitting = isSubmitting,
+        profileError = profileError,
+        onClearProfileError = onClearProfileError,
         isJustRegistered = newlyRegisteredDonor?.id == activeDonor.id,
         onDismissNewBanner = onDismissNewBanner,
         onToggleAvailability = onToggleAvailability,
@@ -144,9 +150,32 @@ fun MyProfileScreen(
   }
 }
 
+private fun toAsciiDigits(input: String): String =
+  buildString(input.length) {
+    for (ch in input) {
+      append(
+        when (ch) {
+          '০' -> '0'
+          '১' -> '1'
+          '২' -> '2'
+          '৩' -> '3'
+          '৪' -> '4'
+          '৫' -> '5'
+          '৬' -> '6'
+          '৭' -> '7'
+          '৮' -> '8'
+          '৯' -> '9'
+          else -> ch
+        }
+      )
+    }
+  }
+
 @Composable
 private fun CreateDonorProfileScreen(
   isSubmitting: Boolean,
+  profileError: String?,
+  onClearProfileError: () -> Unit,
   onRegisterDonor: (
     name: String,
     bloodGroup: BloodGroup,
@@ -219,7 +248,10 @@ private fun CreateDonorProfileScreen(
       ) {
         OutlinedTextField(
           value = name,
-          onValueChange = { name = it },
+          onValueChange = {
+            onClearProfileError()
+            name = it
+          },
           label = { Text("আপনার পূর্ণ নাম *") },
           placeholder = { Text("যেমন: মোঃ আরিফুল ইসলাম") },
           leadingIcon = {
@@ -284,7 +316,10 @@ private fun CreateDonorProfileScreen(
 
         OutlinedTextField(
           value = phone,
-          onValueChange = { phone = it },
+          onValueChange = {
+            onClearProfileError()
+            phone = it
+          },
           label = { Text("জরুরি ফোন / হোয়াটসঅ্যাপ নম্বর *") },
           placeholder = { Text("017XXXXXXXX") },
           leadingIcon = {
@@ -381,7 +416,13 @@ private fun CreateDonorProfileScreen(
 
         OutlinedTextField(
           value = pin,
-          onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pin = it },
+          onValueChange = { raw ->
+            onClearProfileError()
+            val normalized = toAsciiDigits(raw)
+            if (normalized.length <= 4 && normalized.all { c -> c in '0'..'9' }) {
+              pin = normalized
+            }
+          },
           label = { Text("৪-সংখ্যার ব্যক্তিগত পিন সেট করুন *") },
           placeholder = { Text("যেমন: 4589") },
           leadingIcon = {
@@ -399,6 +440,22 @@ private fun CreateDonorProfileScreen(
             ),
           modifier = Modifier.fillMaxWidth().testTag("reg_pin_input"),
         )
+
+        if (!profileError.isNullOrBlank()) {
+          Surface(
+            color = MedicalRoseSoft,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, MedicalCrimson.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth().testTag("profile_error_banner"),
+          ) {
+            Text(
+              text = profileError,
+              color = MedicalCrimsonDark,
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              modifier = Modifier.padding(12.dp),
+            )
+          }
+        }
 
         Button(
           onClick = {
@@ -465,6 +522,8 @@ private fun CreateDonorProfileScreen(
 private fun LoggedInDonorDashboard(
   donor: DonorProfile,
   isSubmitting: Boolean,
+  profileError: String?,
+  onClearProfileError: () -> Unit,
   isJustRegistered: Boolean,
   onDismissNewBanner: () -> Unit,
   onToggleAvailability: (Boolean) -> Unit,
@@ -732,11 +791,14 @@ private fun LoggedInDonorDashboard(
       EditDonorForm(
         donor = donor,
         isSubmitting = isSubmitting,
+        profileError = profileError,
+        onClearProfileError = onClearProfileError,
         onSave = { name, group, area, available, phone, date, pin ->
           onUpdateProfile(name, group, area, available, phone, date, pin) { isEditing = false }
         },
         onCancel = {
           focusManager.clearFocus()
+          onClearProfileError()
           isEditing = false
         },
       )
@@ -766,6 +828,8 @@ private fun ProfileDetailRow(label: String, value: String) {
 private fun EditDonorForm(
   donor: DonorProfile,
   isSubmitting: Boolean,
+  profileError: String?,
+  onClearProfileError: () -> Unit,
   onSave: (
     name: String,
     bloodGroup: BloodGroup,
@@ -844,7 +908,13 @@ private fun EditDonorForm(
 
       OutlinedTextField(
         value = pin,
-        onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pin = it },
+        onValueChange = { raw ->
+          onClearProfileError()
+          val normalized = toAsciiDigits(raw)
+          if (normalized.length <= 4 && normalized.all { c -> c in '0'..'9' }) {
+            pin = normalized
+          }
+        },
         label = { Text("৪-সংখ্যার পিন (PIN)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         visualTransformation = PasswordVisualTransformation(),
@@ -852,6 +922,22 @@ private fun EditDonorForm(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
       )
+
+      if (!profileError.isNullOrBlank()) {
+        Surface(
+          color = MedicalRoseSoft,
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, MedicalCrimson.copy(alpha = 0.45f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = profileError,
+            color = MedicalCrimsonDark,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
 
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(

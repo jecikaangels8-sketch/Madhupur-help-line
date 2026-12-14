@@ -84,6 +84,7 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        request.auth.uid == userId &&
+                       resource != null &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp &&
@@ -91,13 +92,15 @@ service cloud.firestore {
                        isValidUserAccount(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['donorCode', 'pin', 'name', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && resource != null;
     }
 
     match /donors/{donorId} {
       allow get: if isSignedIn() &&
                     isValidId(donorId) &&
-                    (existing().ownerUid == request.auth.uid || existing().visibility == 'community');
+                    ((resource == null && donorId == request.auth.uid) ||
+                     (resource != null &&
+                      (existing().ownerUid == request.auth.uid || existing().visibility == 'community')));
 
       allow list: if isSignedIn() &&
                      (resource.data.ownerUid == request.auth.uid || resource.data.visibility == 'community');
@@ -121,6 +124,7 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(donorId) &&
+                       resource != null &&
                        existing().ownerUid == request.auth.uid &&
                        incoming().ownerUid == existing().ownerUid &&
                        incoming().createdAt == existing().createdAt &&
@@ -132,12 +136,13 @@ service cloud.firestore {
                          'available', 'phone', 'lastDonationDate', 'visibility', 'updatedAt'
                        ]);
 
-      allow delete: if isSignedIn() && isValidId(donorId) && existing().ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(donorId) && resource != null && existing().ownerUid == request.auth.uid;
     }
 
     match /blood_requests/{requestId} {
       allow get: if isSignedIn() &&
                     isValidId(requestId) &&
+                    resource != null &&
                     (existing().ownerUid == request.auth.uid || existing().visibility == 'community');
 
       allow list: if isSignedIn() &&
@@ -167,6 +172,7 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(requestId) &&
+                       resource != null &&
                        existing().ownerUid == request.auth.uid &&
                        existing().fulfilled == false &&
                        incoming().ownerUid == existing().ownerUid &&
@@ -178,7 +184,7 @@ service cloud.firestore {
                          'fulfilled', 'notes', 'urgencyLevel', 'bagsNeeded', 'neededWhen', 'updatedAt'
                        ]);
 
-      allow delete: if isSignedIn() && isValidId(requestId) && existing().ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(requestId) && resource != null && existing().ownerUid == request.auth.uid;
     }
   }
 }

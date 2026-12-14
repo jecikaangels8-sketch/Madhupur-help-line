@@ -31,6 +31,46 @@ class FirestoreBloodDonationRepository(
       ?: throw IllegalStateException("Firebase-এ প্রবেশ করতে অনুগ্রহ করে Google দিয়ে সাইন-ইন করুন।")
   }
 
+  private fun normalizeDigits(input: String): String {
+    val sb = StringBuilder(input.length)
+    for (ch in input) {
+      val mapped =
+        when (ch) {
+          '০' -> '0'
+          '১' -> '1'
+          '২' -> '2'
+          '৩' -> '3'
+          '৪' -> '4'
+          '৫' -> '5'
+          '৬' -> '6'
+          '৭' -> '7'
+          '৮' -> '8'
+          '৯' -> '9'
+          else -> ch
+        }
+      sb.append(mapped)
+    }
+    return sb.toString()
+  }
+
+  private fun friendlyWriteError(e: Exception): Exception {
+    val firestoreError =
+      generateSequence<Throwable>(e) { it.cause }
+        .filterIsInstance<FirebaseFirestoreException>()
+        .firstOrNull()
+    val msg =
+      when (firestoreError?.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+          "অনুমতি পাওয়া যায়নি (Permission Denied)। অনুগ্রহ করে তথ্য যাচাই করে আবার চেষ্টা করুন।"
+        FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+          "সেশন যাচাই হয়নি। অনুগ্রহ করে আবার Google দিয়ে সাইন-ইন করুন।"
+        FirebaseFirestoreException.Code.UNAVAILABLE ->
+          "ইন্টারনেট বা Firebase সার্ভারের সাথে সংযোগ পাওয়া যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।"
+        else -> e.localizedMessage ?: "তথ্য সংরক্ষণ করা যায়নি, আবার চেষ্টা করুন।"
+      }
+    return Exception(msg, e)
+  }
+
   fun observeDonors(): Flow<List<DonorProfile>> {
     val path = "donors"
     return db
@@ -210,23 +250,23 @@ class FirestoreBloodDonationRepository(
     pin: String,
     existingDonorCode: String? = null,
   ): Result<DonorProfile> {
-    val cleanName = name.trim()
-    val cleanArea = districtArea.trim()
-    val cleanPhone = phone.trim()
-    val cleanPin = pin.trim()
-    val cleanDate = lastDonationDate.trim().ifBlank { "কখনো দান করিনি" }
+    val cleanName = name.trim().take(80)
+    val cleanArea = districtArea.trim().take(100)
+    val cleanPhone = normalizeDigits(phone).trim()
+    val cleanPin = normalizeDigits(pin).trim()
+    val cleanDate = lastDonationDate.trim().ifBlank { "কখনো দান করিনি" }.take(60)
 
-    if (cleanName.isBlank() || cleanName.length > 80) {
-      return Result.failure(IllegalArgumentException("সঠিক নাম লিখুন (১–৮০ অক্ষর)।"))
+    if (cleanName.isBlank()) {
+      return Result.failure(IllegalArgumentException("আপনার নাম লিখুন।"))
     }
-    if (cleanArea.isBlank() || cleanArea.length > 100) {
-      return Result.failure(IllegalArgumentException("সঠিক এলাকা বা উপজেলা লিখুন।"))
+    if (cleanArea.isBlank()) {
+      return Result.failure(IllegalArgumentException("আপনার এলাকা বা উপজেলা লিখুন।"))
     }
-    if (cleanPhone.length < 11 || cleanPhone.length > 25) {
-      return Result.failure(IllegalArgumentException("সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।"))
+    if (cleanPhone.length < 6 || cleanPhone.length > 25) {
+      return Result.failure(IllegalArgumentException("সঠিক মোবাইল নম্বর দিন (কমপক্ষে ৬–১১ সংখ্যা)।"))
     }
-    if (!cleanPin.matches(Regex("^\\d{4}$"))) {
-      return Result.failure(IllegalArgumentException("৪ সংখ্যার একটি পিন (PIN) সেট করুন।"))
+    if (!cleanPin.matches(Regex("^[0-9]{4}$"))) {
+      return Result.failure(IllegalArgumentException("৪ সংখ্যার একটি পিন (PIN) দিন।"))
     }
 
     var docPath = "donors"
@@ -240,7 +280,7 @@ class FirestoreBloodDonationRepository(
       val existingUserSnap = userRef.get().await()
       val donorCode =
         existingDonorCode?.takeIf { it.isNotBlank() }
-          ?: existingDonorSnap.getString("donorCode")
+          ?: existingDonorSnap.getString("donorCode")?.takeIf { it.isNotBlank() }
           ?: "RS-${Random.nextInt(1042, 9999)}"
 
       val batch = db.batch()
@@ -323,7 +363,7 @@ class FirestoreBloodDonationRepository(
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.WRITE, docPath)
-      Result.failure(e)
+      Result.failure(friendlyWriteError(e))
     }
   }
 
@@ -362,20 +402,20 @@ class FirestoreBloodDonationRepository(
     notes: String,
     requesterDonorCode: String,
   ): Result<BloodRequest> {
-    val cleanHospital = hospitalLocation.trim()
-    val cleanArea = districtArea.trim()
-    val cleanPhone = contactPhone.trim()
-    val cleanPatient = patientName.trim().ifBlank { "জরুরি রোগী" }
-    val cleanWhen = neededWhen.trim().ifBlank { "যত দ্রুত সম্ভব" }
+    val cleanHospital = hospitalLocation.trim().take(120)
+    val cleanArea = districtArea.trim().take(100)
+    val cleanPhone = normalizeDigits(contactPhone).trim()
+    val cleanPatient = patientName.trim().ifBlank { "জরুরি রোগী" }.take(80)
+    val cleanWhen = neededWhen.trim().ifBlank { "যত দ্রুত সম্ভব" }.take(60)
     val cleanNotes = notes.trim().take(300)
 
-    if (cleanHospital.isBlank() || cleanHospital.length > 120) {
+    if (cleanHospital.isBlank()) {
       return Result.failure(IllegalArgumentException("হাসপাতাল বা স্থানের সঠিক নাম লিখুন।"))
     }
-    if (cleanArea.isBlank() || cleanArea.length > 100) {
+    if (cleanArea.isBlank()) {
       return Result.failure(IllegalArgumentException("এলাকা বা উপজেলা নির্বাচন করুন।"))
     }
-    if (cleanPhone.length < 11 || cleanPhone.length > 25) {
+    if (cleanPhone.length < 6 || cleanPhone.length > 25) {
       return Result.failure(IllegalArgumentException("জরুরি যোগাযোগের সঠিক মোবাইল নম্বর দিন।"))
     }
 

@@ -424,6 +424,8 @@ fun RoktosebaApp(viewModel: RoktosebaViewModel) {
                 activeDonor = uiState.activeDonor,
                 newlyRegisteredDonor = uiState.newlyRegisteredDonor,
                 isSubmitting = uiState.isSubmitting,
+                profileError = uiState.profileError,
+                onClearProfileError = viewModel::clearProfileError,
                 onDismissNewBanner = viewModel::dismissNewlyRegisteredBanner,
                 onRegisterDonor = viewModel::registerDonor,
                 onSignOut = {

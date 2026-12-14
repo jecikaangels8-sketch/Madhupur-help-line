@@ -10,11 +10,13 @@ import com.example.domain.model.DonorProfile
 import com.example.domain.model.UrgencyLevel
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,6 +46,7 @@ data class RoktosebaUiState(
   val isLoading: Boolean = true,
   val isSubmitting: Boolean = false,
   val streamError: String? = null,
+  val profileError: String? = null,
 )
 
 private data class UiControlState(
@@ -54,10 +57,12 @@ private data class UiControlState(
   val donorAreaFilter: String? = null,
   val donorAvailableOnly: Boolean = false,
   val newlyRegisteredDonor: DonorProfile? = null,
+  val registeredDonorFallback: DonorProfile? = null,
   val snackbarMessage: String? = null,
   val isLoading: Boolean = true,
   val isSubmitting: Boolean = false,
   val streamError: String? = null,
+  val profileError: String? = null,
 )
 
 class RoktosebaViewModel(
@@ -70,6 +75,13 @@ class RoktosebaViewModel(
   private val donorsFlow =
     repository
       .observeDonors()
+      .retryWhen { cause, attempt ->
+        if (cause is CancellationException && unwrapFirestoreException(cause) == null) false
+        else if (attempt < 2) {
+          delay(1500L)
+          true
+        } else false
+      }
       .catch { error ->
         val firestoreError = unwrapFirestoreException(error)
         if (firestoreError == null && error is CancellationException) throw error
@@ -87,6 +99,13 @@ class RoktosebaViewModel(
   private val requestsFlow =
     repository
       .observeRequests()
+      .retryWhen { cause, attempt ->
+        if (cause is CancellationException && unwrapFirestoreException(cause) == null) false
+        else if (attempt < 2) {
+          delay(1500L)
+          true
+        } else false
+      }
       .catch { error ->
         val firestoreError = unwrapFirestoreException(error)
         if (firestoreError == null && error is CancellationException) throw error
@@ -104,6 +123,13 @@ class RoktosebaViewModel(
   private val myDonorFlow =
     repository
       .observeMyDonorProfile(currentUserId)
+      .retryWhen { cause, attempt ->
+        if (cause is CancellationException && unwrapFirestoreException(cause) == null) false
+        else if (attempt < 2) {
+          delay(1500L)
+          true
+        } else false
+      }
       .catch { error ->
         val firestoreError = unwrapFirestoreException(error)
         if (firestoreError == null && error is CancellationException) throw error
@@ -150,7 +176,7 @@ class RoktosebaViewModel(
           filteredDonors = filteredDonors,
           allRequests = requests,
           filteredRequests = filteredRequests,
-          activeDonor = activeDonor,
+          activeDonor = activeDonor ?: controls.registeredDonorFallback,
           requestBloodGroupFilter = controls.requestBloodGroupFilter,
           donorSearchQuery = controls.donorSearchQuery,
           donorBloodGroupFilter = controls.donorBloodGroupFilter,
@@ -161,6 +187,7 @@ class RoktosebaViewModel(
           isLoading = false,
           isSubmitting = controls.isSubmitting,
           streamError = controls.streamError,
+          profileError = controls.profileError,
         )
       }
       .stateIn(
@@ -215,6 +242,10 @@ class RoktosebaViewModel(
     controlState.update { it.copy(snackbarMessage = null) }
   }
 
+  fun clearProfileError() {
+    controlState.update { it.copy(profileError = null) }
+  }
+
   fun dismissNewlyRegisteredBanner() {
     controlState.update { it.copy(newlyRegisteredDonor = null) }
   }
@@ -229,7 +260,7 @@ class RoktosebaViewModel(
     pin: String,
   ) {
     if (controlState.value.isSubmitting) return
-    controlState.update { it.copy(isSubmitting = true) }
+    controlState.update { it.copy(isSubmitting = true, profileError = null) }
     viewModelScope.launch {
       val result =
         repository.registerOrUpdateDonor(
@@ -246,16 +277,20 @@ class RoktosebaViewModel(
           controlState.update {
             it.copy(
               isSubmitting = false,
+              profileError = null,
               newlyRegisteredDonor = profile,
+              registeredDonorFallback = profile,
               snackbarMessage = "অভিনন্দন! আপনার ডোনার আইডি ${profile.id} ক্লাউডে সেভ হয়েছে।",
             )
           }
         }
         .onFailure { err ->
+          val msg = err.message ?: "নিবন্ধন ব্যর্থ হয়েছে।"
           controlState.update {
             it.copy(
               isSubmitting = false,
-              snackbarMessage = err.message ?: "নিবন্ধন ব্যর্থ হয়েছে।",
+              profileError = msg,
+              snackbarMessage = msg,
             )
           }
         }
@@ -270,9 +305,10 @@ class RoktosebaViewModel(
         .onSuccess {
           controlState.update {
             it.copy(
+              registeredDonorFallback = it.registeredDonorFallback?.copy(isAvailable = isAvailable),
               snackbarMessage =
                 if (isAvailable) "আপনার স্ট্যাটাস 'রক্তদানে প্রস্তুত' করা হয়েছে।"
-                else "আপনার স্ট্যাটাস 'অপ্রস্তুত' হিসেবে আপডেট হয়েছে।"
+                else "আপনার স্ট্যাটাস 'অপ্রস্তুত' হিসেবে আপডেট হয়েছে।",
             )
           }
         }
@@ -296,7 +332,7 @@ class RoktosebaViewModel(
   ) {
     val active = uiState.value.activeDonor ?: return
     if (controlState.value.isSubmitting) return
-    controlState.update { it.copy(isSubmitting = true) }
+    controlState.update { it.copy(isSubmitting = true, profileError = null) }
     viewModelScope.launch {
       repository
         .registerOrUpdateDonor(
@@ -309,15 +345,21 @@ class RoktosebaViewModel(
           pin = pin,
           existingDonorCode = active.id,
         )
-        .onSuccess {
+        .onSuccess { updatedProfile ->
           controlState.update {
-            it.copy(isSubmitting = false, snackbarMessage = "প্রোফাইল সফলভাবে আপডেট হয়েছে।")
+            it.copy(
+              isSubmitting = false,
+              profileError = null,
+              registeredDonorFallback = updatedProfile,
+              snackbarMessage = "প্রোফাইল সফলভাবে আপডেট হয়েছে।",
+            )
           }
           onDone()
         }
         .onFailure { err ->
+          val msg = err.message ?: "আপডেট ব্যর্থ হয়েছে।"
           controlState.update {
-            it.copy(isSubmitting = false, snackbarMessage = err.message ?: "আপডেট ব্যর্থ হয়েছে।")
+            it.copy(isSubmitting = false, profileError = msg, snackbarMessage = msg)
           }
         }
     }
