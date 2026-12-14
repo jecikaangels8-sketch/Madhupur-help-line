@@ -120,7 +120,12 @@ fun onGoogleSignInClicked(
       }
     } catch (e: GetCredentialCancellationException) {
       Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-      onAuthCancelled()
+      val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+      if (detail != null) {
+        onAuthError("Google সাইন-ইন সম্পন্ন হয়নি: $detail")
+      } else {
+        onAuthCancelled()
+      }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
