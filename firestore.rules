@@ -1,0 +1,184 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidBloodGroup(bg) {
+      return bg is string && bg in ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
+    }
+
+    function isValidUrgency(u) {
+      return u is string && u in ['অতি জরুরি', 'জরুরি', 'সাধারণ'];
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.donorCode is string && data.donorCode.size() >= 3 && data.donorCode.size() <= 24 &&
+             data.pin is string && data.pin.matches('^[0-9]{4}$') &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80;
+    }
+
+    function isValidDonor(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.donorCode is string && data.donorCode.size() >= 3 && data.donorCode.size() <= 24 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             isValidBloodGroup(data.bloodGroup) &&
+             data.districtArea is string && data.districtArea.size() >= 1 && data.districtArea.size() <= 100 &&
+             data.available is bool &&
+             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
+             data.lastDonationDate is string && data.lastDonationDate.size() >= 1 && data.lastDonationDate.size() <= 60 &&
+             data.visibility == 'community';
+    }
+
+    function isValidBloodRequest(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.requestCode is string && data.requestCode.size() >= 3 && data.requestCode.size() <= 24 &&
+             data.requesterDonorCode is string && data.requesterDonorCode.size() >= 1 && data.requesterDonorCode.size() <= 24 &&
+             data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 80 &&
+             isValidBloodGroup(data.bloodGroup) &&
+             data.bagsNeeded is int && data.bagsNeeded >= 1 && data.bagsNeeded <= 10 &&
+             data.hospitalLocation is string && data.hospitalLocation.size() >= 1 && data.hospitalLocation.size() <= 120 &&
+             data.districtArea is string && data.districtArea.size() >= 1 && data.districtArea.size() <= 100 &&
+             data.contactPhone is string && data.contactPhone.size() >= 6 && data.contactPhone.size() <= 25 &&
+             isValidUrgency(data.urgencyLevel) &&
+             data.neededWhen is string && data.neededWhen.size() >= 1 && data.neededWhen.size() <= 60 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.fulfilled is bool &&
+             data.visibility == 'community';
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'donorCode', 'pin', 'name', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'donorCode', 'pin', 'name', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['donorCode', 'pin', 'name', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /donors/{donorId} {
+      allow get: if isSignedIn() &&
+                    isValidId(donorId) &&
+                    (existing().ownerUid == request.auth.uid || existing().visibility == 'community');
+
+      allow list: if isSignedIn() &&
+                     (resource.data.ownerUid == request.auth.uid || resource.data.visibility == 'community');
+
+      allow create: if isSignedIn() &&
+                       isValidId(donorId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'donorCode', 'name', 'bloodGroup', 'districtArea',
+                         'available', 'phone', 'lastDonationDate', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'donorCode', 'name', 'bloodGroup', 'districtArea',
+                         'available', 'phone', 'lastDonationDate', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidDonor(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(donorId) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidDonor(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'donorCode', 'name', 'bloodGroup', 'districtArea',
+                         'available', 'phone', 'lastDonationDate', 'visibility', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(donorId) && existing().ownerUid == request.auth.uid;
+    }
+
+    match /blood_requests/{requestId} {
+      allow get: if isSignedIn() &&
+                    isValidId(requestId) &&
+                    (existing().ownerUid == request.auth.uid || existing().visibility == 'community');
+
+      allow list: if isSignedIn() &&
+                     (resource.data.ownerUid == request.auth.uid || resource.data.visibility == 'community');
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().fulfilled == false &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'requestCode', 'requesterDonorCode', 'patientName',
+                         'bloodGroup', 'bagsNeeded', 'hospitalLocation', 'districtArea',
+                         'contactPhone', 'urgencyLevel', 'neededWhen', 'notes',
+                         'fulfilled', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'requestCode', 'requesterDonorCode', 'patientName',
+                         'bloodGroup', 'bagsNeeded', 'hospitalLocation', 'districtArea',
+                         'contactPhone', 'urgencyLevel', 'neededWhen', 'notes',
+                         'fulfilled', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidBloodRequest(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       existing().ownerUid == request.auth.uid &&
+                       existing().fulfilled == false &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidBloodRequest(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'fulfilled', 'notes', 'urgencyLevel', 'bagsNeeded', 'neededWhen', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && existing().ownerUid == request.auth.uid;
+    }
+  }
+}

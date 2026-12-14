@@ -1,0 +1,6 @@
+{
+  "name": "রক্তসেবা মধুপুর",
+  "description": "রক্তসেবা মধুপুর (Roktoseba Madhupur) - মধুপুর ও আশেপাশের এলাকার জরুরি রক্তদান এবং স্বেচ্ছাসেবী রক্তদাতা খোঁজার সহজ ও নির্ভরযোগ্য অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

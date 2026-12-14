@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">রক্তসেবা মধুপুর</string>
+    <string name="app_subtitle">মধুপুর ও আশেপাশের স্বেচ্ছাসেবী রক্তদান</string>
+    <string name="nav_home">জরুরি রক্ত</string>
+    <string name="nav_donors">রক্তদাতা</string>
+    <string name="nav_request">রক্ত চান</string>
+    <string name="nav_profile">প্রোফাইল</string>
+    <string name="hero_banner_desc">রক্তসেবা মধুপুর জরুরি রক্তদান ব্যানার</string>
+    <string name="call_now">কল করুন</string>
+    <string name="whatsapp_now">হোয়াটসঅ্যাপ</string>
+    <string name="available_status">রক্তদানে প্রস্তুত</string>
+    <string name="unavailable_status">এই মুহূর্তে অপ্রস্তুত</string>
+    <string name="guest_badge">অতিথি মোড</string>
+</resources>

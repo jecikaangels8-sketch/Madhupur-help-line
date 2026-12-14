@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account storing the user's Roktoseba Donor ID and 4-digit PIN.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID."
+        },
+        "donorCode": {
+          "type": "string",
+          "description": "Generated unique Donor ID (e.g., RS-1042)."
+        },
+        "pin": {
+          "type": "string",
+          "description": "4-digit PIN for quick recovery/verification."
+        },
+        "name": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "donorCode", "pin", "name", "createdAt", "updatedAt"]
+    },
+    "DonorProfile": {
+      "title": "DonorProfile",
+      "description": "Community blood donor listing visible to authenticated Roktoseba Madhupur users.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the donor profile owner."
+        },
+        "donorCode": {
+          "type": "string",
+          "description": "Human-friendly Donor ID (e.g., RS-1042)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Donor full name in Bengali or English."
+        },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"]
+        },
+        "districtArea": {
+          "type": "string",
+          "description": "Upazila/District area such as Madhupur, Tangail."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether donor is currently available to donate."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Emergency contact phone/WhatsApp number."
+        },
+        "lastDonationDate": {
+          "type": "string",
+          "description": "Last donation date text."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["community"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "donorCode",
+        "name",
+        "bloodGroup",
+        "districtArea",
+        "available",
+        "phone",
+        "lastDonationDate",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "Urgent blood request visible to authenticated Roktoseba Madhupur users.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the requester."
+        },
+        "requestCode": {
+          "type": "string",
+          "description": "Human-friendly Request ID (e.g., REQ-2041)."
+        },
+        "requesterDonorCode": {
+          "type": "string",
+          "description": "Donor code of requester or MEMBER."
+        },
+        "patientName": {
+          "type": "string",
+          "description": "Patient name."
+        },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"]
+        },
+        "bagsNeeded": {
+          "type": "integer",
+          "description": "Number of bags needed (1 to 10)."
+        },
+        "hospitalLocation": {
+          "type": "string",
+          "description": "Hospital or clinic location."
+        },
+        "districtArea": {
+          "type": "string",
+          "description": "Upazila/District area."
+        },
+        "contactPhone": {
+          "type": "string",
+          "description": "Emergency phone/WhatsApp number."
+        },
+        "urgencyLevel": {
+          "type": "string",
+          "enum": ["অতি জরুরি", "জরুরি", "সাধারণ"]
+        },
+        "neededWhen": {
+          "type": "string",
+          "description": "When blood is needed."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional medical notes."
+        },
+        "fulfilled": {
+          "type": "boolean",
+          "description": "Whether blood has been arranged."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["community"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "requestCode",
+        "requesterDonorCode",
+        "patientName",
+        "bloodGroup",
+        "bagsNeeded",
+        "hospitalLocation",
+        "districtArea",
+        "contactPhone",
+        "urgencyLevel",
+        "neededWhen",
+        "notes",
+        "fulfilled",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account and PIN metadata."
+    },
+    "/donors/{donorId}": {
+      "schema": { "$ref": "#/entities/DonorProfile" },
+      "description": "Community blood donor directory."
+    },
+    "/blood_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/BloodRequest" },
+      "description": "Urgent community blood requests."
+    }
+  }
+}
