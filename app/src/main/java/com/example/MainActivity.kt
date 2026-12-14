@@ -128,14 +128,16 @@ private fun configureAppCheck(context: Context, intent: Intent?) {
           )
         prefs.edit().putString(DEBUG_SECRET_KEY, debugToken).commit()
         Log.d(APP_CHECK_TAG, "App Check debug secret configured successfully.")
+        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+          DebugAppCheckProviderFactory.getInstance()
+        )
+        Log.d(APP_CHECK_TAG, "DebugAppCheckProviderFactory installed.")
       } else {
-        Log.w(APP_CHECK_TAG, "No debug token found in Intent extra.")
+        Log.w(
+          APP_CHECK_TAG,
+          "No debug token found in Intent extra; skipping DebugAppCheckProviderFactory on real device.",
+        )
       }
-
-      FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-        DebugAppCheckProviderFactory.getInstance()
-      )
-      Log.d(APP_CHECK_TAG, "DebugAppCheckProviderFactory installed.")
     } else {
       val resId =
         context.resources.getIdentifier(RECAPTCHA_SITE_KEY_RES, "string", context.packageName)
