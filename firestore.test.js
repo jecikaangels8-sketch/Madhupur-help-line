@@ -236,3 +236,117 @@ test("Blood requests: community query, owner create/fulfill, terminal lock after
     })
   );
 });
+
+test("Cleanup legacy sample_ documents: owner can query by ownerUid and delete, non-owner denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("donors").doc("sample_rs_1001").set({
+      ownerUid: ALICE_UID,
+      donorCode: "RS-1001",
+      name: "Sample",
+      bloodGroup: "O+",
+      districtArea: "মধুপুর",
+      available: true,
+      phone: "01711-234501",
+      lastDonationDate: "কখনো দান করিনি",
+      visibility: "community",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.firestore().collection("blood_requests").doc("sample_req_2001").set({
+      ownerUid: ALICE_UID,
+      requestCode: "REQ-2001",
+      requesterDonorCode: "COMMUNITY",
+      patientName: "Sample",
+      bloodGroup: "O+",
+      bagsNeeded: 1,
+      hospitalLocation: "মধুপুর",
+      districtArea: "মধুপুর",
+      contactPhone: "01722-112233",
+      urgencyLevel: "জরুরি",
+      neededWhen: "আজ",
+      notes: "",
+      fulfilled: false,
+      visibility: "community",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  // Non-owner cannot delete sample docs
+  await assertFails(bobDb.collection("donors").doc("sample_rs_1001").delete());
+  await assertFails(bobDb.collection("blood_requests").doc("sample_req_2001").delete());
+
+  // Owner queries match cleanupLegacySampleData()
+  await assertSucceeds(aliceDb.collection("donors").where("ownerUid", "==", ALICE_UID).get());
+  await assertSucceeds(
+    aliceDb.collection("blood_requests").where("ownerUid", "==", ALICE_UID).get()
+  );
+
+  // Owner batch deletion succeeds
+  const batch = aliceDb.batch();
+  batch.delete(aliceDb.collection("donors").doc("sample_rs_1001"));
+  batch.delete(aliceDb.collection("blood_requests").doc("sample_req_2001"));
+  await assertSucceeds(batch.commit());
+});
+
+test("Facebook URL field: valid create/update succeeds on donors and requests, >200 chars rejected", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("donors").doc(ALICE_UID).set({
+      ownerUid: ALICE_UID,
+      donorCode: "RS-2050",
+      name: "মোঃ আরিফুল ইসলাম",
+      bloodGroup: "O+",
+      districtArea: "মধুপুর, টাঙ্গাইল",
+      available: true,
+      phone: "01711234501",
+      lastDonationDate: "কখনো দান করিনি",
+      facebookUrl: "https://www.facebook.com/ariful.madhupur",
+      visibility: "community",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("donors").doc(ALICE_UID).update({
+      facebookUrl: "https://www.facebook.com/ariful.updated",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertFails(
+    aliceDb.collection("donors").doc(ALICE_UID).update({
+      facebookUrl: "https://www.facebook.com/" + "a".repeat(200),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("blood_requests").doc("REQ-3001").set({
+      ownerUid: ALICE_UID,
+      requestCode: "REQ-3001",
+      requesterDonorCode: "RS-2050",
+      patientName: "আব্দুল করিম",
+      bloodGroup: "O+",
+      bagsNeeded: 1,
+      hospitalLocation: "মধুপুর উপজেলা স্বাস্থ্য কমপ্লেক্স",
+      districtArea: "মধুপুর, টাঙ্গাইল",
+      contactPhone: "01722112233",
+      urgencyLevel: "অতি জরুরি",
+      neededWhen: "আজকের মধ্যে",
+      notes: "জরুরি প্রয়োজন",
+      facebookUrl: "https://www.facebook.com/ariful.updated",
+      fulfilled: false,
+      visibility: "community",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});

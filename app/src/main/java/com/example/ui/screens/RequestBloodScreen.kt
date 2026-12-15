@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +66,7 @@ import com.example.domain.model.MadhupurAreas
 import com.example.domain.model.UrgencyLevel
 import com.example.ui.components.BloodGroupSelectorGrid
 import com.example.ui.components.toBengaliDigits
+import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.MedicalBorderSoft
 import com.example.ui.theme.MedicalCrimson
@@ -95,6 +97,7 @@ fun RequestBloodScreen(
     urgencyLevel: UrgencyLevel,
     neededWhen: String,
     notes: String,
+    facebookUrl: String,
     onSuccess: () -> Unit,
   ) -> Unit,
   modifier: Modifier = Modifier,
@@ -106,6 +109,10 @@ fun RequestBloodScreen(
   var hospitalLocation by remember { mutableStateOf("") }
   var districtArea by remember { mutableStateOf("মধুপুর, টাঙ্গাইল") }
   var contactPhone by remember(activeDonor?.id) { mutableStateOf(activeDonor?.phone ?: "") }
+  var facebookUrl by
+    remember(activeDonor?.id, activeDonor?.facebookUrl) {
+      mutableStateOf(activeDonor?.facebookUrl ?: "")
+    }
   var urgencyLevel by remember { mutableStateOf(UrgencyLevel.CRITICAL) }
   var neededWhen by remember { mutableStateOf("আজকের মধ্যে") }
   var notes by remember { mutableStateOf("") }
@@ -340,6 +347,26 @@ fun RequestBloodScreen(
           )
 
           OutlinedTextField(
+            value = facebookUrl,
+            onValueChange = { facebookUrl = it },
+            label = { Text("ফেসবুক প্রোফাইল লিংক / ইউজারনেম (ঐচ্ছিক)") },
+            placeholder = { Text("যেমন: facebook.com/yourname বা ইউজারনেম") },
+            leadingIcon = {
+              Icon(Icons.Default.Public, contentDescription = null, tint = FacebookBlue)
+            },
+            keyboardOptions =
+              KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors =
+              OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MedicalCrimson,
+                unfocusedBorderColor = MedicalBorderSoft,
+              ),
+            modifier = Modifier.fillMaxWidth().testTag("req_facebook_input"),
+          )
+
+          OutlinedTextField(
             value = patientName,
             onValueChange = { patientName = it },
             label = { Text("রোগীর নাম (ঐচ্ছিক)") },
@@ -411,6 +438,7 @@ fun RequestBloodScreen(
                 urgencyLevel,
                 neededWhen,
                 notes,
+                facebookUrl,
               ) {
                 patientName = ""
                 hospitalLocation = ""

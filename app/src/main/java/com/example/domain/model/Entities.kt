@@ -10,6 +10,7 @@ data class DonorProfile(
   val isAvailable: Boolean,
   val phone: String,
   val lastDonationDate: String,
+  val facebookUrl: String = "",
   val createdAt: Long,
   val updatedAt: Long,
 )
@@ -28,6 +29,7 @@ data class BloodRequest(
   val urgencyLevel: UrgencyLevel,
   val neededWhen: String,
   val notes: String,
+  val facebookUrl: String = "",
   val isFulfilled: Boolean,
   val createdAt: Long,
 )

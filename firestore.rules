@@ -46,6 +46,7 @@ service cloud.firestore {
              data.available is bool &&
              data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
              data.lastDonationDate is string && data.lastDonationDate.size() >= 1 && data.lastDonationDate.size() <= 60 &&
+             (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 200)) &&
              data.visibility == 'community';
     }
 
@@ -62,6 +63,7 @@ service cloud.firestore {
              isValidUrgency(data.urgencyLevel) &&
              data.neededWhen is string && data.neededWhen.size() >= 1 && data.neededWhen.size() <= 60 &&
              data.notes is string && data.notes.size() <= 300 &&
+             (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 200)) &&
              data.fulfilled is bool &&
              data.visibility == 'community';
     }
@@ -114,7 +116,7 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'ownerUid', 'donorCode', 'name', 'bloodGroup', 'districtArea',
-                         'available', 'phone', 'lastDonationDate', 'visibility', 'createdAt', 'updatedAt'
+                         'available', 'phone', 'lastDonationDate', 'facebookUrl', 'visibility', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt is timestamp &&
                        incoming().createdAt <= request.time &&
@@ -133,7 +135,7 @@ service cloud.firestore {
                        isValidDonor(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'donorCode', 'name', 'bloodGroup', 'districtArea',
-                         'available', 'phone', 'lastDonationDate', 'visibility', 'updatedAt'
+                         'available', 'phone', 'lastDonationDate', 'facebookUrl', 'visibility', 'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(donorId) && resource != null && existing().ownerUid == request.auth.uid;
@@ -161,7 +163,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'ownerUid', 'requestCode', 'requesterDonorCode', 'patientName',
                          'bloodGroup', 'bagsNeeded', 'hospitalLocation', 'districtArea',
-                         'contactPhone', 'urgencyLevel', 'neededWhen', 'notes',
+                         'contactPhone', 'urgencyLevel', 'neededWhen', 'notes', 'facebookUrl',
                          'fulfilled', 'visibility', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt is timestamp &&
@@ -181,7 +183,7 @@ service cloud.firestore {
                        incoming().updatedAt <= request.time &&
                        isValidBloodRequest(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'fulfilled', 'notes', 'urgencyLevel', 'bagsNeeded', 'neededWhen', 'updatedAt'
+                         'fulfilled', 'notes', 'urgencyLevel', 'bagsNeeded', 'neededWhen', 'facebookUrl', 'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(requestId) && resource != null && existing().ownerUid == request.auth.uid;

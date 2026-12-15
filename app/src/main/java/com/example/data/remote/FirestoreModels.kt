@@ -34,6 +34,7 @@ data class FirestoreDonor(
   val available: Boolean = true,
   val phone: String = "",
   val lastDonationDate: String = "কখনো দান করিনি",
+  val facebookUrl: String = "",
   val visibility: String = "community",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
@@ -51,6 +52,7 @@ data class FirestoreDonor(
       isAvailable = available,
       phone = phone,
       lastDonationDate = lastDonationDate,
+      facebookUrl = facebookUrl,
       createdAt = createdMs,
       updatedAt = updatedMs,
     )
@@ -73,6 +75,7 @@ data class FirestoreBloodRequest(
   val urgencyLevel: String = "জরুরি",
   val neededWhen: String = "আজকের মধ্যে",
   val notes: String = "",
+  val facebookUrl: String = "",
   val fulfilled: Boolean = false,
   val visibility: String = "community",
   @ServerTimestamp val createdAt: Timestamp? = null,
@@ -94,6 +97,7 @@ data class FirestoreBloodRequest(
       urgencyLevel = UrgencyLevel.fromLabel(urgencyLevel),
       neededWhen = neededWhen,
       notes = notes,
+      facebookUrl = facebookUrl,
       isFulfilled = fulfilled,
       createdAt = createdMs,
     )

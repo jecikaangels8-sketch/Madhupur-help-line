@@ -198,7 +198,7 @@ class RoktosebaViewModel(
 
   init {
     viewModelScope.launch {
-      repository.seedInitialCommunityDataIfEmpty()
+      repository.cleanupLegacySampleData()
       controlState.update { it.copy(isLoading = false) }
     }
   }
@@ -258,6 +258,7 @@ class RoktosebaViewModel(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String = "",
   ) {
     if (controlState.value.isSubmitting) return
     controlState.update { it.copy(isSubmitting = true, profileError = null) }
@@ -271,6 +272,7 @@ class RoktosebaViewModel(
           phone = phone,
           lastDonationDate = lastDonationDate,
           pin = pin,
+          facebookUrl = facebookUrl,
         )
       result
         .onSuccess { profile ->
@@ -328,6 +330,7 @@ class RoktosebaViewModel(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String = "",
     onDone: () -> Unit,
   ) {
     val active = uiState.value.activeDonor ?: return
@@ -343,6 +346,7 @@ class RoktosebaViewModel(
           phone = phone,
           lastDonationDate = lastDonationDate,
           pin = pin,
+          facebookUrl = facebookUrl,
           existingDonorCode = active.id,
         )
         .onSuccess { updatedProfile ->
@@ -375,6 +379,7 @@ class RoktosebaViewModel(
     urgencyLevel: UrgencyLevel,
     neededWhen: String,
     notes: String,
+    facebookUrl: String = "",
     onSuccess: () -> Unit,
   ) {
     if (controlState.value.isSubmitting) return
@@ -393,6 +398,7 @@ class RoktosebaViewModel(
           neededWhen = neededWhen,
           notes = notes,
           requesterDonorCode = requesterCode,
+          facebookUrl = facebookUrl,
         )
         .onSuccess {
           controlState.update {

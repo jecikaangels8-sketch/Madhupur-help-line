@@ -1,10 +1,10 @@
 package com.example.data.remote
 
-import com.example.data.local.SeedData
 import com.example.domain.model.BloodGroup
 import com.example.domain.model.BloodRequest
 import com.example.domain.model.DonorProfile
 import com.example.domain.model.UrgencyLevel
+import com.example.ui.components.ContactUtils
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -24,11 +24,20 @@ import kotlin.random.Random
 class FirestoreBloodDonationRepository(
   private val db: FirebaseFirestore,
   private val auth: FirebaseAuth = Firebase.auth,
+  private val isNetworkAvailable: () -> Boolean = { true },
 ) {
 
   private fun requireUserId(): String {
     return auth.currentUser?.uid
       ?: throw IllegalStateException("Firebase-এ প্রবেশ করতে অনুগ্রহ করে Google দিয়ে সাইন-ইন করুন।")
+  }
+
+  private fun requireOnline() {
+    if (!isNetworkAvailable()) {
+      throw IllegalStateException(
+        "ইন্টারনেট / ডাটা সংযোগ নেই। অনুগ্রহ করে ডাটা চালু করে আবার চেষ্টা করুন।"
+      )
+    }
   }
 
   private fun normalizeDigits(input: String): String {
@@ -78,9 +87,13 @@ class FirestoreBloodDonationRepository(
       .whereEqualTo("visibility", "community")
       .snapshots()
       .map { snapshot ->
-        snapshot
-          .toObjects(FirestoreDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-          .map { it.toDomain() }
+        snapshot.documents
+          .filterNot { it.id.startsWith("sample_") }
+          .mapNotNull { doc ->
+            doc
+              .toObject(FirestoreDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+              ?.toDomain()
+          }
           .sortedWith(
             compareByDescending<DonorProfile> { it.isAvailable }
               .thenByDescending { it.updatedAt }
@@ -107,12 +120,16 @@ class FirestoreBloodDonationRepository(
       .whereEqualTo("visibility", "community")
       .snapshots()
       .map { snapshot ->
-        snapshot
-          .toObjects(
-            FirestoreBloodRequest::class.java,
-            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
-          )
-          .map { it.toDomain() }
+        snapshot.documents
+          .filterNot { it.id.startsWith("sample_") }
+          .mapNotNull { doc ->
+            doc
+              .toObject(
+                FirestoreBloodRequest::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+              )
+              ?.toDomain()
+          }
           .sortedWith(
             compareBy<BloodRequest> { it.isFulfilled }
               .thenByDescending { it.createdAt }
@@ -169,73 +186,31 @@ class FirestoreBloodDonationRepository(
       }
   }
 
-  suspend fun seedInitialCommunityDataIfEmpty(): Result<Unit> {
+  suspend fun cleanupLegacySampleData(): Result<Unit> {
     return try {
+      requireOnline()
       val uid = requireUserId()
-      val existingDonors =
-        db.collection("donors").whereEqualTo("visibility", "community").limit(1).get().await()
-      val existingRequests =
-        db.collection("blood_requests").whereEqualTo("visibility", "community").limit(1).get().await()
+      val ownedDonors = db.collection("donors").whereEqualTo("ownerUid", uid).get().await()
+      val ownedRequests =
+        db.collection("blood_requests").whereEqualTo("ownerUid", uid).get().await()
 
-      if (existingDonors.isEmpty || existingRequests.isEmpty) {
-        val batch = db.batch()
-        val now = System.currentTimeMillis()
-        if (existingDonors.isEmpty) {
-          SeedData.sampleDonors(now).forEach { sample ->
-            val docId = "sample_${sample.id.lowercase().replace("-", "_")}"
-            val docRef = db.collection("donors").document(docId)
-            batch.set(
-              docRef,
-              mapOf(
-                "ownerUid" to uid,
-                "donorCode" to sample.id,
-                "name" to sample.name,
-                "bloodGroup" to sample.bloodGroup,
-                "districtArea" to sample.districtArea,
-                "available" to sample.isAvailable,
-                "phone" to sample.phone,
-                "lastDonationDate" to sample.lastDonationDate,
-                "visibility" to "community",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-              ),
-            )
-          }
+      val sampleRefs = buildList {
+        ownedDonors.documents.filter { it.id.startsWith("sample_") }.forEach { add(it.reference) }
+        ownedRequests.documents.filter { it.id.startsWith("sample_") }.forEach { add(it.reference) }
+      }
+
+      if (sampleRefs.isNotEmpty()) {
+        sampleRefs.chunked(400).forEach { chunk ->
+          val batch = db.batch()
+          chunk.forEach { batch.delete(it) }
+          batch.commit().await()
         }
-        if (existingRequests.isEmpty) {
-          SeedData.sampleRequests(now).forEach { req ->
-            val docId = "sample_${req.id.lowercase().replace("-", "_")}"
-            val docRef = db.collection("blood_requests").document(docId)
-            batch.set(
-              docRef,
-              mapOf(
-                "ownerUid" to uid,
-                "requestCode" to req.id,
-                "requesterDonorCode" to "COMMUNITY",
-                "patientName" to req.patientName,
-                "bloodGroup" to req.bloodGroup,
-                "bagsNeeded" to req.bagsNeeded.toLong(),
-                "hospitalLocation" to req.hospitalLocation,
-                "districtArea" to req.districtArea,
-                "contactPhone" to req.contactPhone,
-                "urgencyLevel" to req.urgencyLevel,
-                "neededWhen" to req.neededWhen,
-                "notes" to req.notes,
-                "fulfilled" to false,
-                "visibility" to "community",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-              ),
-            )
-          }
-        }
-        batch.commit().await()
       }
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      handleFirestoreError(e, OperationType.WRITE, "seed_community")
+      handleFirestoreError(e, OperationType.DELETE, "cleanup_sample")
       Result.failure(e)
     }
   }
@@ -248,6 +223,7 @@ class FirestoreBloodDonationRepository(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String = "",
     existingDonorCode: String? = null,
   ): Result<DonorProfile> {
     val cleanName = name.trim().take(80)
@@ -255,6 +231,13 @@ class FirestoreBloodDonationRepository(
     val cleanPhone = normalizeDigits(phone).trim()
     val cleanPin = normalizeDigits(pin).trim()
     val cleanDate = lastDonationDate.trim().ifBlank { "কখনো দান করিনি" }.take(60)
+    val cleanFacebook =
+      ContactUtils.normalizeFacebookUrl(facebookUrl)
+        ?: return Result.failure(
+          IllegalArgumentException(
+            "সঠিক ফেসবুক প্রোফাইল লিংক বা ইউজারনেম দিন (যেমন: facebook.com/yourname)।"
+          )
+        )
 
     if (cleanName.isBlank()) {
       return Result.failure(IllegalArgumentException("আপনার নাম লিখুন।"))
@@ -271,6 +254,7 @@ class FirestoreBloodDonationRepository(
 
     var docPath = "donors"
     return try {
+      requireOnline()
       val uid = requireUserId()
       val donorRef = db.collection("donors").document(uid)
       val userRef = db.collection("users").document(uid)
@@ -320,6 +304,7 @@ class FirestoreBloodDonationRepository(
             "available" to isAvailable,
             "phone" to cleanPhone,
             "lastDonationDate" to cleanDate,
+            "facebookUrl" to cleanFacebook,
             "visibility" to "community",
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp(),
@@ -336,6 +321,7 @@ class FirestoreBloodDonationRepository(
             "available" to isAvailable,
             "phone" to cleanPhone,
             "lastDonationDate" to cleanDate,
+            "facebookUrl" to cleanFacebook,
             "visibility" to "community",
             "updatedAt" to FieldValue.serverTimestamp(),
           ),
@@ -355,6 +341,7 @@ class FirestoreBloodDonationRepository(
           isAvailable = isAvailable,
           phone = cleanPhone,
           lastDonationDate = cleanDate,
+          facebookUrl = cleanFacebook,
           createdAt = now,
           updatedAt = now,
         )
@@ -370,6 +357,7 @@ class FirestoreBloodDonationRepository(
   suspend fun toggleMyAvailability(isAvailable: Boolean): Result<Unit> {
     var docPath = "donors"
     return try {
+      requireOnline()
       val uid = requireUserId()
       val donorRef = db.collection("donors").document(uid)
       docPath = donorRef.path
@@ -401,6 +389,7 @@ class FirestoreBloodDonationRepository(
     neededWhen: String,
     notes: String,
     requesterDonorCode: String,
+    facebookUrl: String = "",
   ): Result<BloodRequest> {
     val cleanHospital = hospitalLocation.trim().take(120)
     val cleanArea = districtArea.trim().take(100)
@@ -408,6 +397,13 @@ class FirestoreBloodDonationRepository(
     val cleanPatient = patientName.trim().ifBlank { "জরুরি রোগী" }.take(80)
     val cleanWhen = neededWhen.trim().ifBlank { "যত দ্রুত সম্ভব" }.take(60)
     val cleanNotes = notes.trim().take(300)
+    val cleanFacebook =
+      ContactUtils.normalizeFacebookUrl(facebookUrl)
+        ?: return Result.failure(
+          IllegalArgumentException(
+            "সঠিক ফেসবুক প্রোফাইল লিংক বা ইউজারনেম দিন (যেমন: facebook.com/yourname)।"
+          )
+        )
 
     if (cleanHospital.isBlank()) {
       return Result.failure(IllegalArgumentException("হাসপাতাল বা স্থানের সঠিক নাম লিখুন।"))
@@ -421,6 +417,7 @@ class FirestoreBloodDonationRepository(
 
     var docPath = "blood_requests"
     return try {
+      requireOnline()
       val uid = requireUserId()
       val reqCode = "REQ-${Random.nextInt(2010, 9999)}"
       val docId = "req_${System.currentTimeMillis()}_${Random.nextInt(100, 999)}"
@@ -443,6 +440,7 @@ class FirestoreBloodDonationRepository(
             "urgencyLevel" to urgencyLevel.labelBn,
             "neededWhen" to cleanWhen.take(60),
             "notes" to cleanNotes,
+            "facebookUrl" to cleanFacebook,
             "fulfilled" to false,
             "visibility" to "community",
             "createdAt" to FieldValue.serverTimestamp(),
@@ -465,6 +463,7 @@ class FirestoreBloodDonationRepository(
           urgencyLevel = urgencyLevel,
           neededWhen = cleanWhen,
           notes = cleanNotes,
+          facebookUrl = cleanFacebook,
           isFulfilled = false,
           createdAt = System.currentTimeMillis(),
         )
@@ -473,13 +472,14 @@ class FirestoreBloodDonationRepository(
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.CREATE, docPath)
-      Result.failure(e)
+      Result.failure(friendlyWriteError(e))
     }
   }
 
   suspend fun markRequestFulfilled(requestId: String): Result<Unit> {
     var docPath = "blood_requests/$requestId"
     return try {
+      requireOnline()
       requireUserId()
       require(requestId.isNotBlank()) { "আবেদন আইডি সঠিক নয়।" }
       val docRef = db.collection("blood_requests").document(requestId)

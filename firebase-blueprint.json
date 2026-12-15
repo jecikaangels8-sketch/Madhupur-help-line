@@ -71,6 +71,10 @@
           "type": "string",
           "description": "Last donation date text."
         },
+        "facebookUrl": {
+          "type": "string",
+          "description": "Optional Facebook profile URL for direct contact."
+        },
         "visibility": {
           "type": "string",
           "enum": ["community"]
@@ -152,6 +156,10 @@
         "notes": {
           "type": "string",
           "description": "Additional medical notes."
+        },
+        "facebookUrl": {
+          "type": "string",
+          "description": "Optional Facebook profile URL of the requester."
         },
         "fulfilled": {
           "type": "boolean",

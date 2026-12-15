@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.AlertDialog
@@ -68,6 +69,7 @@ import com.example.ui.components.formatRelativeTimeBn
 import com.example.ui.components.toBengaliDigits
 import com.example.ui.theme.AvailableGreen
 import com.example.ui.theme.AvailableGreenSoft
+import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MedicalBorderSoft
@@ -155,6 +157,7 @@ fun EmergencyFeedScreen(
                 "আসসালামু আলাইকুম, রক্তসেবা মধুপুর অ্যাপ থেকে বলছি। ${request.hospitalLocation}-এ ${request.bloodGroup.label} রক্তের (${request.bagsNeeded} ব্যাগ) আবেদনটি দেখেছি।"
               ContactUtils.openWhatsApp(context, request.contactPhone, msg)
             },
+            onFacebookClick = { ContactUtils.openFacebook(context, request.facebookUrl) },
             onFulfillClick = { fulfillTargetRequest = request },
             modifier = Modifier.padding(horizontal = 16.dp),
           )
@@ -313,6 +316,7 @@ private fun BloodRequestCard(
   canMarkFulfilled: Boolean,
   onCallClick: () -> Unit,
   onWhatsAppClick: () -> Unit,
+  onFacebookClick: () -> Unit,
   onFulfillClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -426,6 +430,21 @@ private fun BloodRequestCard(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text("হোয়াটসঅ্যাপ")
+          }
+        }
+
+        if (request.facebookUrl.isNotBlank()) {
+          OutlinedButton(
+            onClick = onFacebookClick,
+            modifier =
+              Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("facebook_request_${request.id}"),
+            border = BorderStroke(1.dp, FacebookBlue),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = FacebookBlue),
+            shape = RoundedCornerShape(12.dp),
+          ) {
+            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("ফেসবুকে যোগাযোগ করুন")
           }
         }
 

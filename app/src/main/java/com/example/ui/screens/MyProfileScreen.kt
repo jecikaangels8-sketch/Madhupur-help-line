@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,8 +82,10 @@ import com.example.domain.model.MadhupurAreas
 import com.example.ui.components.AvailabilityBadge
 import com.example.ui.components.BloodGroupBadge
 import com.example.ui.components.BloodGroupSelectorGrid
+import com.example.ui.components.ContactUtils
 import com.example.ui.theme.AvailableGreen
 import com.example.ui.theme.AvailableGreenSoft
+import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MedicalBorderSoft
@@ -110,6 +113,7 @@ fun MyProfileScreen(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String,
   ) -> Unit,
   onSignOut: () -> Unit,
   onToggleAvailability: (Boolean) -> Unit,
@@ -121,6 +125,7 @@ fun MyProfileScreen(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String,
     onDone: () -> Unit,
   ) -> Unit,
   modifier: Modifier = Modifier,
@@ -184,6 +189,7 @@ private fun CreateDonorProfileScreen(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String,
   ) -> Unit,
   onSignOut: () -> Unit,
 ) {
@@ -193,6 +199,7 @@ private fun CreateDonorProfileScreen(
   var districtArea by remember { mutableStateOf("মধুপুর, টাঙ্গাইল") }
   var isAvailable by remember { mutableStateOf(true) }
   var phone by remember { mutableStateOf("") }
+  var facebookUrl by remember { mutableStateOf("") }
   var lastDonationDate by remember { mutableStateOf("কখনো দান করিনি") }
   var pin by remember { mutableStateOf("") }
 
@@ -338,6 +345,29 @@ private fun CreateDonorProfileScreen(
         )
 
         OutlinedTextField(
+          value = facebookUrl,
+          onValueChange = {
+            onClearProfileError()
+            facebookUrl = it
+          },
+          label = { Text("ফেসবুক প্রোফাইল লিংক / ইউজারনেম (ঐচ্ছিক)") },
+          placeholder = { Text("যেমন: facebook.com/yourname বা ইউজারনেম") },
+          leadingIcon = {
+            Icon(Icons.Default.Public, contentDescription = null, tint = FacebookBlue)
+          },
+          keyboardOptions =
+            KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+          singleLine = true,
+          shape = RoundedCornerShape(12.dp),
+          colors =
+            OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = MedicalCrimson,
+              unfocusedBorderColor = MedicalBorderSoft,
+            ),
+          modifier = Modifier.fillMaxWidth().testTag("reg_facebook_input"),
+        )
+
+        OutlinedTextField(
           value = lastDonationDate,
           onValueChange = { lastDonationDate = it },
           label = { Text("সর্বশেষ রক্তদানের তারিখ") },
@@ -468,6 +498,7 @@ private fun CreateDonorProfileScreen(
               phone,
               lastDonationDate,
               pin,
+              facebookUrl,
             )
           },
           enabled = !isSubmitting,
@@ -535,6 +566,7 @@ private fun LoggedInDonorDashboard(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String,
     onDone: () -> Unit,
   ) -> Unit,
   onSignOut: () -> Unit,
@@ -755,7 +787,25 @@ private fun LoggedInDonorDashboard(
           ProfileDetailRow("রক্তের গ্রুপ", donor.bloodGroup.bengaliTitle)
           ProfileDetailRow("এলাকা / উপজেলা", donor.districtArea)
           ProfileDetailRow("ফোন / হোয়াটসঅ্যাপ", donor.phone)
+          ProfileDetailRow(
+            "ফেসবুক অ্যাকাউন্ট",
+            if (donor.facebookUrl.isNotBlank()) "যুক্ত আছে" else "যোগ করা হয়নি",
+          )
           ProfileDetailRow("সর্বশেষ রক্তদান", donor.lastDonationDate)
+
+          if (donor.facebookUrl.isNotBlank()) {
+            OutlinedButton(
+              onClick = { ContactUtils.openFacebook(context, donor.facebookUrl) },
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_my_facebook_button"),
+              border = BorderStroke(1.dp, FacebookBlue),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = FacebookBlue),
+              shape = RoundedCornerShape(12.dp),
+            ) {
+              Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("আমার ফেসবুক প্রোফাইল দেখুন")
+            }
+          }
 
           Spacer(modifier = Modifier.height(4.dp))
           Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -793,8 +843,8 @@ private fun LoggedInDonorDashboard(
         isSubmitting = isSubmitting,
         profileError = profileError,
         onClearProfileError = onClearProfileError,
-        onSave = { name, group, area, available, phone, date, pin ->
-          onUpdateProfile(name, group, area, available, phone, date, pin) { isEditing = false }
+        onSave = { name, group, area, available, phone, date, pin, fbUrl ->
+          onUpdateProfile(name, group, area, available, phone, date, pin, fbUrl) { isEditing = false }
         },
         onCancel = {
           focusManager.clearFocus()
@@ -838,6 +888,7 @@ private fun EditDonorForm(
     phone: String,
     lastDonationDate: String,
     pin: String,
+    facebookUrl: String,
   ) -> Unit,
   onCancel: () -> Unit,
 ) {
@@ -846,6 +897,7 @@ private fun EditDonorForm(
   var bloodGroup by remember(donor.id) { mutableStateOf(donor.bloodGroup) }
   var districtArea by remember(donor.id) { mutableStateOf(donor.districtArea) }
   var phone by remember(donor.id) { mutableStateOf(donor.phone) }
+  var facebookUrl by remember(donor.id) { mutableStateOf(donor.facebookUrl) }
   var lastDonationDate by remember(donor.id) { mutableStateOf(donor.lastDonationDate) }
   var pin by remember(donor.id) { mutableStateOf(donor.pin.ifBlank { "1234" }) }
 
@@ -895,6 +947,23 @@ private fun EditDonorForm(
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
+      )
+
+      OutlinedTextField(
+        value = facebookUrl,
+        onValueChange = {
+          onClearProfileError()
+          facebookUrl = it
+        },
+        label = { Text("ফেসবুক প্রোফাইল লিংক / ইউজারনেম (ঐচ্ছিক)") },
+        placeholder = { Text("যেমন: facebook.com/yourname বা ইউজারনেম") },
+        leadingIcon = {
+          Icon(Icons.Default.Public, contentDescription = null, tint = FacebookBlue)
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().testTag("edit_facebook_input"),
       )
 
       OutlinedTextField(
@@ -950,7 +1019,16 @@ private fun EditDonorForm(
         Button(
           onClick = {
             focusManager.clearFocus()
-            onSave(name, bloodGroup, districtArea, donor.isAvailable, phone, lastDonationDate, pin)
+            onSave(
+              name,
+              bloodGroup,
+              districtArea,
+              donor.isAvailable,
+              phone,
+              lastDonationDate,
+              pin,
+              facebookUrl,
+            )
           },
           enabled = !isSubmitting,
           modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_profile_button"),

@@ -87,6 +87,79 @@ object ContactUtils {
       Toast.makeText(context, "হোয়াটসঅ্যাপ খোলা যায়নি", Toast.LENGTH_SHORT).show()
     }
   }
+
+  private val allowedFacebookHosts =
+    setOf(
+      "facebook.com",
+      "www.facebook.com",
+      "m.facebook.com",
+      "mbasic.facebook.com",
+      "l.facebook.com",
+      "fb.com",
+      "www.fb.com",
+      "m.me",
+    )
+
+  fun normalizeFacebookUrl(raw: String): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    if (trimmed.any { it.isWhitespace() } || trimmed.length > 200) return null
+
+    val lower = trimmed.lowercase()
+    val candidate =
+      when {
+        lower.startsWith("https://") || lower.startsWith("http://") -> trimmed
+        lower.startsWith("facebook.com/") ||
+          lower.startsWith("www.facebook.com/") ||
+          lower.startsWith("m.facebook.com/") ||
+          lower.startsWith("mbasic.facebook.com/") ||
+          lower.startsWith("fb.com/") ||
+          lower.startsWith("www.fb.com/") ||
+          lower.startsWith("m.me/") -> "https://$trimmed"
+        trimmed.startsWith("@") -> {
+          val handle = trimmed.removePrefix("@")
+          if (!handle.matches(Regex("^[a-zA-Z0-9._\\-]{2,80}$"))) return null
+          "https://www.facebook.com/$handle"
+        }
+        !trimmed.contains('/') &&
+          !trimmed.contains(':') &&
+          !trimmed.contains('?') &&
+          trimmed.matches(Regex("^[a-zA-Z0-9._\\-]{2,80}$")) &&
+          !lower.endsWith(".com") &&
+          !lower.endsWith(".net") &&
+          !lower.endsWith(".org") -> "https://www.facebook.com/$trimmed"
+        else -> return null
+      }
+
+    if (candidate.length > 200) return null
+    return try {
+      val parsed = java.net.URI(candidate)
+      val scheme = parsed.scheme?.lowercase()
+      val host = parsed.host?.lowercase() ?: return null
+      if (scheme != "https" && scheme != "http") return null
+      val isFacebookHost =
+        host in allowedFacebookHosts || host.endsWith(".facebook.com") || host.endsWith(".fb.com")
+      if (!isFacebookHost) return null
+      if (scheme == "http") "https://${candidate.removePrefix("http://").removePrefix("HTTP://")}"
+      else candidate
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  fun openFacebook(context: Context, facebookInput: String) {
+    val url = normalizeFacebookUrl(facebookInput)?.takeIf { it.isNotBlank() }
+    if (url == null) {
+      Toast.makeText(context, "সঠিক ফেসবুক লিংক পাওয়া যায়নি", Toast.LENGTH_SHORT).show()
+      return
+    }
+    try {
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+      context.startActivity(intent)
+    } catch (_: Exception) {
+      Toast.makeText(context, "ফেসবুক প্রোফাইল খোলা যায়নি", Toast.LENGTH_SHORT).show()
+    }
+  }
 }
 
 fun toBengaliDigits(value: Int): String {

@@ -3,9 +3,11 @@ package com.example
 import com.example.data.local.SeedData
 import com.example.domain.model.BloodGroup
 import com.example.domain.model.UrgencyLevel
+import com.example.ui.components.ContactUtils
 import com.example.ui.components.formatRelativeTimeBn
 import com.example.ui.components.toBengaliDigits
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,5 +41,28 @@ class ExampleUnitTest {
     assertEquals("এইমাত্র", formatRelativeTimeBn(now - 30_000L, now))
     assertEquals("৩০ মিনিট আগে", formatRelativeTimeBn(now - 1_800_000L, now))
     assertEquals("২ ঘণ্টা আগে", formatRelativeTimeBn(now - 7_200_000L, now))
+  }
+
+  @Test
+  fun facebookUrl_normalizesValidInputsAndRejectsUnsafeInputs() {
+    assertEquals("", ContactUtils.normalizeFacebookUrl("   "))
+    assertEquals(
+      "https://www.facebook.com/ariful.islam",
+      ContactUtils.normalizeFacebookUrl("ariful.islam"),
+    )
+    assertEquals(
+      "https://www.facebook.com/ariful.islam",
+      ContactUtils.normalizeFacebookUrl("@ariful.islam"),
+    )
+    assertEquals(
+      "https://facebook.com/profile.php?id=100012345",
+      ContactUtils.normalizeFacebookUrl("facebook.com/profile.php?id=100012345"),
+    )
+    assertEquals(
+      "https://m.me/ariful.islam",
+      ContactUtils.normalizeFacebookUrl("http://m.me/ariful.islam"),
+    )
+    assertNull(ContactUtils.normalizeFacebookUrl("javascript:alert(1)"))
+    assertNull(ContactUtils.normalizeFacebookUrl("https://evil.example.com/phish"))
   }
 }

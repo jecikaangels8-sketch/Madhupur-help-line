@@ -33,10 +33,16 @@ import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,8 +61,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,7 +81,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
 import com.example.data.remote.FirestoreBloodDonationRepository
+import com.example.data.remote.NetworkConnectivityObserver
 import com.example.domain.model.DonorProfile
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOutUser
@@ -84,11 +98,13 @@ import com.example.ui.screens.RequestBloodScreen
 import com.example.ui.theme.AvailableGreen
 import com.example.ui.theme.AvailableGreenSoft
 import com.example.ui.theme.InkMuted
+import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MedicalBorderSoft
 import com.example.ui.theme.MedicalCrimson
 import com.example.ui.theme.MedicalCrimsonDark
 import com.example.ui.theme.MedicalDivider
 import com.example.ui.theme.MedicalRoseSoft
+import com.example.ui.theme.MedicalRoseTint
 import com.example.ui.theme.RoktosebaTheme
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.RoktosebaViewModel
@@ -101,6 +117,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MemoryCacheSettings
+import com.google.firebase.firestore.firestoreSettings
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -181,11 +199,25 @@ private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
 
 @Composable
 fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+  val context = LocalContext.current
+  val networkObserver = remember(context) { NetworkConnectivityObserver(context) }
+  var manualOnlineCheck by remember { mutableStateOf(networkObserver.isCurrentlyOnline()) }
+  val observedOnline by
+    networkObserver
+      .observeIsOnline()
+      .collectAsStateWithLifecycle(initialValue = networkObserver.isCurrentlyOnline())
+  val isOnline = observedOnline || manualOnlineCheck
+  LaunchedEffect(observedOnline) { manualOnlineCheck = observedOnline }
+
   val currentUser by
     auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
   val user = currentUser
 
-  if (user == null) {
+  if (!isOnline) {
+    OfflineBlockingScreen(
+      onRetryClick = { manualOnlineCheck = networkObserver.isCurrentlyOnline() }
+    )
+  } else if (user == null) {
     AuthScreen(onAuthSuccess = {})
   } else {
     key(user.uid) {
@@ -201,14 +233,87 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
                   }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
+                try {
+                  db.firestoreSettings =
+                    firestoreSettings {
+                      setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+                    }
+                } catch (_: IllegalStateException) {
+                  // Already initialized in this process
+                }
                 RoktosebaViewModel(
-                  repository = FirestoreBloodDonationRepository(db = db, auth = auth),
+                  repository =
+                    FirestoreBloodDonationRepository(
+                      db = db,
+                      auth = auth,
+                      isNetworkAvailable = { networkObserver.isCurrentlyOnline() },
+                    ),
                   currentUserId = user.uid,
                 )
               }
             },
         )
       RoktosebaApp(viewModel = viewModel)
+    }
+  }
+}
+
+@Composable
+private fun OfflineBlockingScreen(onRetryClick: () -> Unit) {
+  Box(
+    modifier = Modifier.fillMaxSize().background(MedicalRoseTint).systemBarsPadding().padding(20.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Card(
+      modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp),
+      shape = RoundedCornerShape(24.dp),
+      colors = CardDefaults.cardColors(containerColor = Color.White),
+      border = BorderStroke(1.dp, MedicalBorderSoft),
+      elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Box(
+          modifier = Modifier.size(68.dp).clip(CircleShape).background(MedicalRoseSoft),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Default.WifiOff,
+            contentDescription = "ইন্টারনেট সংযোগ নেই",
+            tint = MedicalCrimson,
+            modifier = Modifier.size(34.dp),
+          )
+        }
+        Text(
+          text = "ডাটা / ইন্টারনেট সংযোগ নেই",
+          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+          color = MedicalCrimsonDark,
+          textAlign = TextAlign.Center,
+        )
+        Text(
+          text =
+            "রক্তসেবা মধুপুর অ্যাপটি শুধুমাত্র লাইভ ডাটা সংযোগে কাজ করে। অনুগ্রহ করে মোবাইল ডাটা বা ওয়াই-ফাই চালু করে আবার চেষ্টা করুন।",
+          style = MaterialTheme.typography.bodyMedium,
+          color = InkSecondary,
+          textAlign = TextAlign.Center,
+        )
+        Button(
+          onClick = onRetryClick,
+          modifier = Modifier.fillMaxWidth().height(50.dp).testTag("offline_retry_button"),
+          colors = ButtonDefaults.buttonColors(containerColor = MedicalCrimson),
+          shape = RoundedCornerShape(14.dp),
+        ) {
+          Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "সংযোগ যাচাই করুন",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+          )
+        }
+      }
     }
   }
 }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Button
@@ -61,6 +62,7 @@ import com.example.ui.components.BloodGroupFilterRow
 import com.example.ui.components.ContactUtils
 import com.example.ui.components.toBengaliDigits
 import com.example.ui.theme.AvailableGreen
+import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MedicalBorderSoft
@@ -103,7 +105,7 @@ fun FindDonorsScreen(
             onValueChange = onSearchQueryChange,
             modifier =
               Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("donor_search_input"),
-            placeholder = { Text("নাম, এলাকা বা আইডি লিখুন (যেমন: মধুপুর, RS-1001)") },
+            placeholder = { Text("নাম, এলাকা বা ডোনার আইডি লিখুন (যেমন: মধুপুর)") },
             leadingIcon = {
               Icon(Icons.Default.Search, contentDescription = "খুঁজুন", tint = MedicalCrimson)
             },
@@ -243,6 +245,11 @@ fun FindDonorsScreen(
       }
 
       if (donors.isEmpty()) {
+        val hasActiveFilter =
+          searchQuery.isNotBlank() ||
+            selectedBloodGroup != null ||
+            selectedArea != null ||
+            availableOnly
         item {
           Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -262,24 +269,36 @@ fun FindDonorsScreen(
                 modifier = Modifier.size(44.dp),
               )
               Text(
-                text = "এই ফিল্টারে কোনো রক্তদাতা পাওয়া যায়নি",
+                text =
+                  if (hasActiveFilter) {
+                    "এই ফিল্টারে কোনো রক্তদাতা পাওয়া যায়নি"
+                  } else {
+                    "এখনো কোনো নিবন্ধিত রক্তদাতা নেই"
+                  },
                 style = MaterialTheme.typography.titleMedium,
               )
               Text(
-                text = "অন্য এলাকা অথবা সব রক্তের গ্রুপ নির্বাচন করে আবার চেষ্টা করুন।",
+                text =
+                  if (hasActiveFilter) {
+                    "অন্য এলাকা অথবা সব রক্তের গ্রুপ নির্বাচন করে আবার চেষ্টা করুন।"
+                  } else {
+                    "প্রোফাইল ট্যাব থেকে আপনার আসল ডোনার আইডি তৈরি করে তালিকায় যুক্ত হোন।"
+                  },
                 style = MaterialTheme.typography.bodySmall,
                 color = InkMuted,
               )
-              OutlinedButton(
-                onClick = {
-                  focusManager.clearFocus()
-                  onResetFilters()
-                },
-                modifier = Modifier.heightIn(min = 48.dp),
-                border = BorderStroke(1.dp, MedicalCrimson),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MedicalCrimson),
-              ) {
-                Text("ফিল্টার রিসেট করুন")
+              if (hasActiveFilter) {
+                OutlinedButton(
+                  onClick = {
+                    focusManager.clearFocus()
+                    onResetFilters()
+                  },
+                  modifier = Modifier.heightIn(min = 48.dp),
+                  border = BorderStroke(1.dp, MedicalCrimson),
+                  colors = ButtonDefaults.outlinedButtonColors(contentColor = MedicalCrimson),
+                ) {
+                  Text("ফিল্টার রিসেট করুন")
+                }
               }
             }
           }
@@ -294,6 +313,7 @@ fun FindDonorsScreen(
                 "আসসালামু আলাইকুম ${donor.name}, রক্তসেবা মধুপুর অ্যাপে আপনার ${donor.bloodGroup.label} রক্তদাতা প্রোফাইল দেখেছি। জরুরি প্রয়োজনে রক্তদানের বিষয়ে কথা বলতে চাচ্ছিলাম।"
               ContactUtils.openWhatsApp(context, donor.phone, msg)
             },
+            onFacebookClick = { ContactUtils.openFacebook(context, donor.facebookUrl) },
             modifier = Modifier.padding(horizontal = 16.dp),
           )
         }
@@ -307,6 +327,7 @@ private fun DonorCard(
   donor: DonorProfile,
   onCallClick: () -> Unit,
   onWhatsAppClick: () -> Unit,
+  onFacebookClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Card(
@@ -430,6 +451,25 @@ private fun DonorCard(
           )
           Spacer(modifier = Modifier.width(6.dp))
           Text("হোয়াটসঅ্যাপ")
+        }
+      }
+
+      if (donor.facebookUrl.isNotBlank()) {
+        OutlinedButton(
+          onClick = onFacebookClick,
+          modifier =
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("facebook_donor_${donor.id}"),
+          border = BorderStroke(1.dp, FacebookBlue),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = FacebookBlue),
+          shape = RoundedCornerShape(12.dp),
+        ) {
+          Icon(
+            Icons.Default.Public,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("ফেসবুকে যোগাযোগ করুন")
         }
       }
     }
